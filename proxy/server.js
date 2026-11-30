@@ -312,6 +312,7 @@ function loadConfig() {
   botConfig.WAHAURL = `https://${botConfig.HOSTNAME}.${botConfig.DOMAIN}:${botConfig.WAHA_PUBLIC_PORT}`;
   botConfig.BOTURL = `https://${botConfig.HOSTNAME}.${botConfig.DOMAIN}:${botConfig.BOT_PUBLIC_PORT}`;
   botConfig.PROXY_WEBHOOK_URL = `http://waha-proxy:${botConfig.PROXY_PORT}/webhook`;
+  botConfig.SSLEXPIRE = x509cert.validToDate;
 
   return { botConfig, signalConfig };
 }
@@ -428,6 +429,7 @@ const serverOptions = {
   key: fs.readFileSync(keyPath),
   cert: fs.readFileSync(certPath),
 };
+const x509cert = new crypto.X509Certificate(serverOptions.cert);
 const gasServer = https.createServer(serverOptions, async (req, res) => {
   const url = new URL(req.url, `https://${req.headers.host || "localhost"}`);
   const pathname = url.pathname;
