@@ -3,8 +3,8 @@ services:
     image: devlikeapro/waha:latest
     container_name: waha
     # Re-enable when ready
-    # restart: unless-stopped
-    restart: "no"
+    restart: unless-stopped
+    # restart: "no"
     ports:
       - "${WAHA_PUBLIC_PORT}:3000"
     environment:
@@ -44,8 +44,8 @@ services:
     build: ./proxy
     container_name: waha-proxy
     # Re-enable when ready
-    # restart: unless-stopped
-    restart: "no"
+    restart: unless-stopped
+    # restart: "no"
     depends_on:
       waha:
         condition: service_healthy
