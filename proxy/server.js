@@ -362,6 +362,9 @@ async function convertLID(lid) {
   );
   if (result.status === 200) {
     return JSON.parse(result.body);
+  } else {
+    dtcon.log(`Failed LID conversion ${result.status}`);
+    dtcon.log(JSON.stringify(result, null, 2));
   }
   return { id: lid, pn: "" };
 }
@@ -707,13 +710,13 @@ const server = http.createServer((req, res) => {
         let parts = msgId.split("_");
         for (let i = 0; i < parts.length; i++) {
           if (parts[i].endsWith("@lid")) {
-            parts[i] = await convertLID(parts[1]).pn;
+            parts[i] = (await convertLID(parts[i])).pn;
           }
         }
         wahaObj.payload.poll.id = parts.join("_");
 
         // Only records if pollId is currently watched & not expired
-        const saved = pollStore.recordVoteEvent(wahaObj.payload);
+        const saved = pollStore.recordVoteEvent(wahaObj);
         dtcon.log(
           saved
             ? `[Vote Recorded] Poll: ${wahaObj.payload?.poll?.id} | Voter: ${wahaObj.payload?.vote?.from}`

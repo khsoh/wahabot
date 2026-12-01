@@ -109,12 +109,15 @@ function getWatchedPolls() {
   }));
 }
 
-function recordVoteEvent(payload) {
-  if (!payload || !payload.poll || !payload.vote) return false;
+function recordVoteEvent(wahaObj) {
+  if (!wahaObj.payload || !wahaObj.payload.poll || !wahaObj.payload.vote)
+    return false;
 
-  const pollId = payload.poll.id;
-  const voterId = payload.vote.fromMe ? payload.me.id : payload.vote.from;
-  const options = payload.vote.selectedOptions || [];
+  const pollId = wahaObj.payload.poll.id;
+  const voterId = wahaObj.payload.vote.fromMe
+    ? wahaObj.me.id
+    : wahaObj.payload.vote.from;
+  const options = wahaObj.payload.vote.selectedOptions || [];
   const now = Date.now();
 
   if (!activeStmt.get(pollId, now)) return false;
