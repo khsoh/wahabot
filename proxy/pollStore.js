@@ -113,7 +113,7 @@ function recordVoteEvent(payload) {
   if (!payload || !payload.poll || !payload.vote) return false;
 
   const pollId = payload.poll.id;
-  const voterId = payload.vote.from;
+  const voterId = payload.vote.fromMe ? payload.me.id : payload.vote.from;
   const options = payload.vote.selectedOptions || [];
   const now = Date.now();
 
