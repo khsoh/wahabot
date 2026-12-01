@@ -322,7 +322,7 @@ function sendJson(res, statusCode, data) {
   res.end(JSON.stringify(data));
 }
 
-function sendToWaha(path, method, payloadObj, extraHeaders = {}) {
+async function sendToWaha(path, method, payloadObj, extraHeaders = {}) {
   return new Promise((resolve, reject) => {
     const body = payloadObj ? JSON.stringify(payloadObj) : "";
 
@@ -353,6 +353,17 @@ function sendToWaha(path, method, payloadObj, extraHeaders = {}) {
     if (body) req.write(body);
     req.end();
   });
+}
+
+async function convertLID(lid) {
+  let result = await sendToWaha(
+    `/api/${botConfig.NAME}/lids/${encodeURIComponent(lid)}`,
+    "get",
+  );
+  if (result.status === 200) {
+    return JSON.parse(result.body);
+  }
+  return { id: lid, pn: "" };
 }
 
 async function announceStartup() {
@@ -691,6 +702,16 @@ const server = http.createServer((req, res) => {
           );
         }
       } else if (wahaObj?.event === "poll.vote") {
+        // Convert the poll.id from LID if required so that it can be looked up correctly
+        let msgId = wahaObj.payload.poll.id;
+        let parts = msgId.split("_");
+        for (let i = 0; i < parts.length; i++) {
+          if (parts[i].endsWith("@lid")) {
+            parts[i] = await convertLID(parts[1]).pn;
+          }
+        }
+        wahaObj.payload.poll.id = parts.join("_");
+
         // Only records if pollId is currently watched & not expired
         const saved = pollStore.recordVoteEvent(wahaObj.payload);
         dtcon.log(
