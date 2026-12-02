@@ -648,8 +648,8 @@ const server = http.createServer((req, res) => {
       }
 
       let wahaObj = JSON.parse(rawBody) || {};
-      let delayedPromise = null;
       let session = null;
+      const promises = [];
 
       if (wahaObj?.event === "session.status") {
         session = wahaObj.payload.statuses.at(-1);
@@ -666,7 +666,12 @@ const server = http.createServer((req, res) => {
 
           if (session.status === "WORKING") {
             // WORKING event - means authenticated fire all the QR timers
-            delayedPromise = fire_authqrTimers();
+            promises.push(
+              (async () => {
+                await fire_authqrTimers();
+                dtcon.log(`Completed removing earlier QR messages`);
+              })(),
+            );
           } else if (session.status === "STOPPED") {
             // session is stopped
             //  Can be caused by the following:
@@ -706,21 +711,25 @@ const server = http.createServer((req, res) => {
         }
       } else if (wahaObj?.event === "poll.vote") {
         // Convert the poll.id from LID if required so that it can be looked up correctly
-        let msgId = wahaObj.payload.poll.id;
-        let parts = msgId.split("_");
-        for (let i = 0; i < parts.length; i++) {
-          if (parts[i].endsWith("@lid")) {
-            parts[i] = (await convertLID(parts[i])).pn;
-          }
-        }
-        wahaObj.payload.poll.id = parts.join("_");
+        promises.push(
+          (async () => {
+            let msgId = wahaObj.payload.poll.id;
+            let parts = msgId.split("_");
+            for (let i = 0; i < parts.length; i++) {
+              if (parts[i].endsWith("@lid")) {
+                parts[i] = (await convertLID(parts[i])).pn;
+              }
+            }
+            wahaObj.payload.poll.id = parts.join("_");
 
-        // Only records if pollId is currently watched & not expired
-        const saved = pollStore.recordVoteEvent(wahaObj);
-        dtcon.log(
-          saved
-            ? `[Vote Recorded] Poll: ${wahaObj.payload?.poll?.id} | Voter: ${wahaObj.payload?.vote?.from}`
-            : `[Vote Ignored - Unwatched/Expired] Poll: ${wahaObj.payload?.poll?.id}`,
+            // Only records if pollId is currently watched & not expired
+            const saved = pollStore.recordVoteEvent(wahaObj);
+            dtcon.log(
+              saved
+                ? `[Vote Recorded] Poll: ${wahaObj.payload?.poll?.id} | Voter: ${wahaObj.payload?.vote?.from}`
+                : `[Vote Ignored - Unwatched/Expired] Poll: ${wahaObj.payload?.poll?.id}`,
+            );
+          })(),
         );
       }
 
@@ -787,11 +796,13 @@ const server = http.createServer((req, res) => {
             }
 
             // Send the QR image to GAS
-            await fetch(botConfig.GASURL, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(envelope),
-            });
+            promises.push(
+              fetch(botConfig.GASURL, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(envelope),
+              }),
+            );
           } catch (e) {
             dtcon.error(
               `Failed to send QR image to signal ${e?.message || JSON.stringify(e)}`,
@@ -801,10 +812,8 @@ const server = http.createServer((req, res) => {
         }
       }
 
-      if (delayedPromise) {
-        await delayedPromise;
-        dtcon.log(`Completed removing earlier QR messages`);
-      }
+      // await all pending promises
+      await Promise.allSettled(promises);
     } catch (err) {
       dtcon.error("Proxy error:", err.message);
       if (!res.headersSent) {
