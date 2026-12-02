@@ -436,6 +436,48 @@ async function announceStartup() {
 }
 
 // =========================================================================
+// function to ping Signal server regularly
+async function signalHeartbeat() {
+  // Send a heartbeat ping every 3 hours and auto-delete the message 10 minutes after sending
+  let retObj = null;
+  let attempts = 0;
+  const maxRetries = 5;
+  while (attempts < maxRetries && retObj == null) {
+    try {
+      retObj =
+        (await sendSignalMessage(
+          signalConfig.GROUPID,
+          `Heartbeat ping from ${botConfig.HOSTNAME}`,
+          null,
+          1000 * 60 * 10,
+        )) || {};
+    } catch (err) {
+      attempts++;
+      dtcon.warn(`Daemon connection failed: ${err.message}`);
+
+      if (!["ECONNREFUSED", "ETIMEDOUT"].includes(err.code)) {
+        dtcon.error(
+          "Unexpected connection failure - will not send SIGNAL heartbeat",
+        );
+        break;
+      }
+
+      if (attempts >= maxRetries) {
+        dtcon.error(`Failed to connect to daemon after ${attempts} attempts`);
+      }
+
+      // Exponential backoff delay (1s, 2s, 4s, 8s...)
+      const delay = 1000 * Math.pow(2, attempts - 1);
+      console.log(`Daemon not ready. Retrying in ${delay / 1000}s...`);
+      await sleep(delay);
+    }
+  }
+  if (!retObj) {
+    return;
+  }
+}
+
+// =========================================================================
 // Create the GAS HTTPS server
 const certPath = "/app/certs/fullchain.pem";
 const keyPath = "/app/certs/privkey.pem";
@@ -1092,6 +1134,9 @@ announceStartup().then(() => {
   gasServer.listen(botConfig.BOT_PUBLIC_PORT, "0.0.0.0", () => {
     dtcon.log(`GAS server listening on port ${botConfig.BOT_PUBLIC_PORT}`);
   });
+
+  // Set Signal heartbeat every 3 hours
+  setInterval(signalHeartbeat, 1000 * 60 * 60 * 3);
 
   // Register process exit functions that should not be registered via onExit
   process.on("uncaughtException", (err) => {
