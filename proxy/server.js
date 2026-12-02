@@ -758,6 +758,10 @@ const server = http.createServer((req, res) => {
       );
 
       if (gasJson.status === "ok" && session?.status === "SCAN_QR_CODE") {
+        // Await out all the pending promises first
+        await Promise.allSettled(promises);
+        promises = [];
+
         // session required to scan QR code.  Should fetch base64-encode image via
         // GET /api/{session}/auth/qr?format=image
         //   Accept: application/json
