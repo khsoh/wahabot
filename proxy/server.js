@@ -1136,6 +1136,7 @@ announceStartup().then(() => {
   });
 
   // Set Signal heartbeat every 3 hours
+  setImmediate(signalHeartbeat);
   setInterval(signalHeartbeat, 1000 * 60 * 60 * 3);
 
   // Register process exit functions that should not be registered via onExit
