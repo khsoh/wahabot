@@ -153,6 +153,7 @@ data/
 # Proxy server related folders to be excluded
 shared-tmp/
 polldb/
+liddb/
 
 # waha-gows sessions file
 sessions/
