@@ -16,7 +16,6 @@ if [[ ! $(git remote -v) ]]; then
     popd >/dev/null || exit
     return 1
 fi
-mkdir -p data
 
 # Install nodejs packages
 cd proxy

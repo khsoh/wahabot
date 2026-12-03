@@ -58,7 +58,7 @@ services:
       - WAHA_CLIENT_DEVICE_NAME=${HOSTNAME}
     volumes:
       - /run/signal-cli:/run/signal-cli
-      - ./data:/app/data:ro
+      - ./data:/app/data
       - ./polldb:/app/polldb
       - ./liddb:/app/liddb
       - ./.env.example:/app/.env.example:ro
