@@ -804,58 +804,71 @@ const server = http.createServer((req, res) => {
         await Promise.allSettled(promises);
         promises.length = 0;
 
-        // session required to scan QR code.  Should fetch base64-encode image via
-        // GET /api/{session}/auth/qr?format=image
-        //   Accept: application/json
-        let result = await sendToWaha(
-          `/api/${botConfig.NAME}/auth/qr?format=image`,
-          "GET",
-          null,
-          { Accept: "application/json" },
-        );
-        dtcon.log(`QR result: ${JSON.stringify(result, null, 2)}`);
-        if (result.status === 200) {
-          envelope.type = "proxy_event";
-          let qrBody = JSON.stringify({
-            event: "proxy.qr",
-            timestamp: Date.now(),
-            qr: result.body,
-          });
-          envelope.headers.hmac = crypto
-            .createHmac("sha512", botConfig.WAHA_HMAC_SECRET)
-            .update(qrBody)
-            .digest("hex");
-          envelope.rawBody = qrBody;
-
-          try {
-            // Fire all Auth QR timers before sending Signal message
-            await fire_authqrTimers();
-
-            let { responseData, timerObj = null } = await sendSignalMessage(
-              signalConfig.GROUPID,
-              `Please open the WhatsApp app on the ZBPA phone and scan this QR code to link ${botConfig.HOSTNAME} to the ZBPA WhatsApp account`,
-              JSON.parse(result.body).data,
-              1000 * 60 * 5,
+        promises.push(
+          (async () => {
+            // session required to scan QR code.  Should fetch base64-encode image via
+            // GET /api/{session}/auth/qr?format=image
+            //   Accept: application/json
+            let result = await sendToWaha(
+              `/api/${botConfig.NAME}/auth/qr?format=image`,
+              "GET",
+              null,
+              { Accept: "application/json" },
             );
-            if (timerObj) {
-              qrTimers.add(timerObj);
+            dtcon.log(`QR result: ${JSON.stringify(result, null, 2)}`);
+            if (result.status === 200) {
+              const next_promises = [];
+              envelope.type = "proxy_event";
+              let qrBody = JSON.stringify({
+                event: "proxy.qr",
+                timestamp: Date.now(),
+                qr: result.body,
+              });
+              envelope.headers.hmac = crypto
+                .createHmac("sha512", botConfig.WAHA_HMAC_SECRET)
+                .update(qrBody)
+                .digest("hex");
+              envelope.rawBody = qrBody;
+
+              try {
+                next_promises.push(
+                  (async () => {
+                    // Fire all Auth QR timers before sending Signal message of QR auth image
+                    await fire_authqrTimers();
+
+                    const { timerObj } =
+                      (await sendSignalMessage(
+                        signalConfig.GROUPID,
+                        `Please open the WhatsApp app on the ZBPA phone and scan this QR code to link ${botConfig.HOSTNAME} to the ZBPA WhatsApp account`,
+                        JSON.parse(result.body).data,
+                        1000 * 60 * 5,
+                      )) || {};
+                    if (timerObj) {
+                      qrTimers.add(timerObj);
+                    }
+                  })(),
+                );
+
+                // Send the QR image to GAS
+                next_promises.push(
+                  fetch(botConfig.GASURL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(envelope),
+                  }),
+                );
+
+                // await all pending promises at this level
+                await Promise.allSettled(next_promises);
+              } catch (e) {
+                dtcon.error(
+                  `Failed to send QR image to signal ${e?.message || JSON.stringify(e)}`,
+                );
+                dtcon.error(`QR text: ${result.body}`);
+              }
             }
-
-            // Send the QR image to GAS
-            promises.push(
-              fetch(botConfig.GASURL, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(envelope),
-              }),
-            );
-          } catch (e) {
-            dtcon.error(
-              `Failed to send QR image to signal ${e?.message || JSON.stringify(e)}`,
-            );
-            dtcon.error(`QR text: ${result.body}`);
-          }
-        }
+          })(),
+        );
       }
 
       // await all pending promises
