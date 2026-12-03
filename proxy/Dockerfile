@@ -3,11 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 
-# Create directories and give ownership to built-in 'node' user
-RUN mkdir -p /app/polldb /app/liddb /app/data /shared-tmp \
-  && chown -R node:node /app/polldb /app/liddb /app/data /shared-tmp
-
 COPY *.js ./
 USER node
+ENTRYPOINT [ "sh", "-c", "chown -R node:node /app/polldb /app/liddb /app/data /shared-tmp && exec su-exec node \"$@\"", "--"]
 CMD ["node", "server.js"]
 

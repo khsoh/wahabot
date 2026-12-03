@@ -60,19 +60,13 @@ services:
       - /run/signal-cli:/run/signal-cli
       - ./.env.example:/app/.env.example:ro
       - ~/.config/botcert:/app/certs:ro
-      - data:/app/data
-      - polldb:/app/polldb
-      - liddb:/app/liddb
-      - shared-tmp:/shared-tmp
+      - ./data:/app/data
+      - ./polldb:/app/polldb
+      - ./liddb:/app/liddb
+      - ./shared-tmp:/shared-tmp
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
-
-volumes:
-  data:
-  polldb:
-  liddb:
-  shared-tmp:
 
