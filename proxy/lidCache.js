@@ -5,9 +5,6 @@ const { NodeCacheStore } = require("@cacheable/node-cache");
 const { Keyv } = require("keyv");
 
 const LIDDB_DIR = "/app/liddb";
-if (!fs.existsSync(LIDDB_DIR)) {
-  fs.mkdirSync(LIDDB_DIR, { recursive: true });
-}
 
 class NativeSqliteStore {
   constructor(filename) {

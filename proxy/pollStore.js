@@ -3,9 +3,6 @@ const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 
 const DB_DIR = "/app/polldb";
-if (!fs.existsSync(DB_DIR)) {
-  fs.mkdirSync(DB_DIR, { recursive: true });
-}
 
 const db = new DatabaseSync(path.join(DB_DIR, "polls.db"));
 db.exec("PRAGMA journal_mode = WAL;");

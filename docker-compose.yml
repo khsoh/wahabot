@@ -1,6 +1,6 @@
 services:
   init-folders:
-    image: busybox:latest
+    image: node:26-alpine
     container_name: init-folders
     restart: "no"
     volumes:
