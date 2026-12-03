@@ -1,4 +1,14 @@
 services:
+  init-folders:
+    image: busybox:latest
+    container_name: init-folders
+    restart: "no"
+    volumes:
+      - .:/app
+    command: >
+      sh -c "mkdir -p /app/data /app/polldb /app/liddb /app/shared-tmp &&
+             chown -R 1000:1000 /app/data /app/polldb /app/liddb /app/shared-tmp"
+
   waha:
     image: devlikeapro/waha:latest
     container_name: waha
@@ -49,6 +59,8 @@ services:
     depends_on:
       waha:
         condition: service_healthy
+      init-folders:
+        condition: service_completed_successfully
     ports:
       - "${BOT_PUBLIC_PORT}:${BOT_PUBLIC_PORT}"
     env_file:
