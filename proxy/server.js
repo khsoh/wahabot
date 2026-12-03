@@ -12,9 +12,6 @@ const { stdout, stderr } = require("process");
 const pollStore = require("./pollStore");
 const lidCache = require("./lidCache");
 
-const CONTAINER_TMP_DIR = "/shared-tmp";
-const HOST_TMP_DIR = process.env.HOST_SHARED_TMP;
-
 let botConfig = null;
 let signalConfig = null;
 let secretApiKey = "";
@@ -224,7 +221,6 @@ async function executeCleanup(exitCode = 0, doReboot = false) {
   if (isCleaningUp) {
     dtcon.log("Cleanup already in progress - forcing exit.");
     process.exit(cleanupExitCode);
-    return;
   }
 
   isCleaningUp = true;
@@ -576,14 +572,14 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
         let jsonObj = JSON.parse(body);
         if (pathname === "/signal/sendmessage") {
           dtcon.log(`Received sendSignalMessage: ${jsonObj.message}`);
-          if ((jsonObj?.qr ?? null) && qrTimers.size > 0) {
+          if ((jsonObj?.qrDataUri ?? null) && qrTimers.size > 0) {
             await fire_authqrTimers();
           }
           let { responseData, timerObj = null } =
             (await sendSignalMessage(
               signalConfig.GROUPID,
               jsonObj.message,
-              jsonObj?.qr ?? null,
+              jsonObj?.qrDataUri ?? null,
               jsonObj?.autoDeletems ?? 0,
             )) || {};
           if (timerObj) {
@@ -850,11 +846,12 @@ const server = http.createServer((req, res) => {
                     // Fire all Auth QR timers before sending Signal message of QR auth image
                     await fire_authqrTimers();
 
+                    let qrData = JSON.parse(result.body);
                     const { timerObj } =
                       (await sendSignalMessage(
                         signalConfig.GROUPID,
                         `Please open the WhatsApp app on the ZBPA phone and scan this QR code to link ${botConfig.HOSTNAME} to the ZBPA WhatsApp account`,
-                        JSON.parse(result.body).data,
+                        `data:${qrData.mimetype};base64,${qrData.data}`,
                         1000 * 60 * 5,
                       )) || {};
                     if (timerObj) {
@@ -1000,47 +997,23 @@ async function removeSignalMessage(groupId, timestamp) {
   });
 }
 
+/**
+ * Sends message to signal-cli daemon
+ * @param {string} groupId - ID of recipient
+ * @param {string} text - message to send to recipient
+ * @param {string} [qrDataUri=null] - optional image to send to recipient.  The format is:
+ *       "data:<MIME-TYPE>;filename=<FILENAME>;base64,<BASE64-ENCODED DATA>".
+ *       The ;filename=<FILENAME> can be omitted if this is not required.
+ * @param {number} [autoDeletems=0] - optional parameter to indicate whether message should be
+ *       auto-deleted after specified milliseconds.  If 0, the message is never deleted.
+ */
 async function sendSignalMessage(
   groupId,
   text,
-  qrData = null,
+  qrDataUri = null,
   autoDeletems = 0,
 ) {
-  let containerPath = null;
-  let hostPath = null;
-  let filename = `signal_qr_${Date.now()}_${Math.floor(Math.random() * 1000)}.png`;
-
-  // 1. Generate QR code image file
-  if (qrData) {
-    try {
-      containerPath = path.join(CONTAINER_TMP_DIR, filename);
-      hostPath = path.join(HOST_TMP_DIR, filename);
-
-      fs.writeFileSync(containerPath, Buffer.from(qrData, "base64"));
-      dtcon.log(`Generated volatile QR code image at: ${containerPath}`);
-    } catch (err) {
-      dtcon.error("Failed to generate QR Code image locally:", err.message);
-      return null;
-    }
-  }
-
-  // Helper function to safely delete the attachment
-  const cleanUpFile = () => {
-    if (containerPath && fs.existsSync(containerPath)) {
-      try {
-        fs.unlinkSync(containerPath);
-        dtcon.log(
-          `Temporary QR file wiped from ${CONTAINER_TMP_DIR} successfully.`,
-        );
-      } catch (err) {
-        dtcon.error(
-          `Failed to remove file from ${CONTAINER_TMP_DIR}: ${err.message}`,
-        );
-      }
-    }
-  };
-
-  // 2. Wrap network communication in a Promise
+  // 1. Wrap network communication in a Promise
   return new Promise((resolve, reject) => {
     const chunks = [];
 
@@ -1052,8 +1025,8 @@ async function sendSignalMessage(
         params: {
           groupId: groupId,
           message: text,
-          ...(hostPath && {
-            attachments: [hostPath],
+          ...(qrDataUri && {
+            attachments: [qrDataUri],
           }),
         },
       };
@@ -1074,7 +1047,7 @@ async function sendSignalMessage(
       }
     });
 
-    // 3. Resolve response on 'end'
+    // 2. Resolve response on 'end'
     signalClient.on("end", () => {
       try {
         const rawData = Buffer.concat(chunks).toString();
@@ -1124,7 +1097,7 @@ async function sendSignalMessage(
             {
               groupId: groupId,
               timestamp: responseData.result.timestamp,
-              hasQR: qrData != null,
+              hasQR: qrDataUri != null,
             },
           );
         }
@@ -1137,15 +1110,10 @@ async function sendSignalMessage(
       }
     });
 
-    // 4. Handle connection errors
+    // 3. Handle connection errors
     signalClient.on("error", (err) => {
       dtcon.error("Failed to connect to Signal daemon:", err.message);
       reject(err);
-    });
-
-    // 5. Cleanup on 'close'
-    signalClient.once("close", async () => {
-      cleanUpFile();
     });
   });
 }

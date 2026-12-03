@@ -6,8 +6,8 @@ services:
     volumes:
       - .:/app
     command: >
-      sh -c "mkdir -p /app/data /app/polldb /app/liddb /app/shared-tmp &&
-             chown -R 1000:1000 /app/data /app/polldb /app/liddb /app/shared-tmp"
+      sh -c "mkdir -p /app/data /app/polldb /app/liddb &&
+             chown -R 1000:1000 /app/data /app/polldb /app/liddb"
 
   waha:
     image: devlikeapro/waha:latest
@@ -66,7 +66,6 @@ services:
     env_file:
       - .env
     environment:
-      - HOST_SHARED_TMP=${PWD}/shared-tmp
       - WAHA_CLIENT_DEVICE_NAME=${HOSTNAME}
     volumes:
       - /run/signal-cli:/run/signal-cli
@@ -75,7 +74,6 @@ services:
       - ./data:/app/data
       - ./polldb:/app/polldb
       - ./liddb:/app/liddb
-      - ./shared-tmp:/shared-tmp
     logging:
       driver: "json-file"
       options:
