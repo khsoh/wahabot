@@ -17,15 +17,6 @@ if [[ ! $(git remote -v) ]]; then
     return 1
 fi
 mkdir -p data
-mkdir -p polldb
-mkdir -p liddb
-mkdir -p shared-tmp
-chmod 755 shared-tmp
-
-# The following is required because docker user node is UID 1000 and needs to write to shared-tmp and polldb and liddb
-sudo chown -R 1000:1000 ./shared-tmp
-sudo chown -R 1000:1000 ./polldb
-sudo chown -R 1000:1000 ./liddb
 
 # Install nodejs packages
 cd proxy
