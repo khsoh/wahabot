@@ -10,33 +10,7 @@ const parseEnv = util.parseEnv;
 const { stdout, stderr } = require("process");
 
 const pollStore = require("./pollStore");
-
-const { NodeCacheStore } = require("@cacheable/node-cache");
-const { Keyv } = require("keyv");
-const { KeyvSqlite } = require("@keyv/sqlite");
-
-const LIDDB_DIR = "/app/polldb";
-if (!fs.existsSync(LIDDB_DIR)) {
-  fs.mkdirSync(LIDDB_DIR, { recursive: true });
-}
-
-// ---- Setting up LID database ----
-// Initalize the SQLite store (automatically uses node:sqlite on Node 22.13+)
-const sqliteStore = new KeyvSQlite({
-  uri: `sqlite://${path.join(LIDDB_DIR, "liddb.sqlite")}`,
-  wal: true, // Optional: improves read/write performance
-});
-
-// Wrap SQLite store in Keyv and attach an error listener
-const keyv = new Keyv({ store: sqliteStore });
-keyv.on("error", (err) => dtcon.error("Cache DB Error:", err));
-
-// Pass Keyv into NodeCacheStore
-const cache = new NodeCacheStore({
-  store: keyv,
-  ttl: 0, // 0 = no expiration (persists indefinitely)
-});
-// ---- End setting up LID database ----
+const lidCache = require("./lidCache");
 
 const CONTAINER_TMP_DIR = "/shared-tmp";
 const HOST_TMP_DIR = process.env.HOST_SHARED_TMP;
@@ -383,7 +357,7 @@ async function sendToWaha(path, method, payloadObj, extraHeaders = {}) {
 }
 
 async function convertLID(lid) {
-  let lidpn = await cache.get(lid);
+  let lidpn = await lidCache.get(lid);
   if (lidpn) {
     // return if cache contains value
     dtcon.log(
@@ -397,7 +371,7 @@ async function convertLID(lid) {
   );
   if (result.status === 200) {
     lidpn = JSON.parse(result.body);
-    cache.set(lid, lidpn);
+    lidCache.set(lid, lidpn);
     dtcon.log(
       `convertLID successfully retrieved from WAHA ${lid}: ${JSON.stringify(lidpn)}`,
     );
