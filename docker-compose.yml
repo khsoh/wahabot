@@ -60,7 +60,7 @@ services:
     container_name: waha-proxy
     user: "${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env}"
     group_add:
-      - "${SIGNAL_GID:-${PGID}}"
+      - "${SIGNAL_GID:?SIGNAL_GID is not set in .env}"
     # Re-enable when ready
     restart: unless-stopped
     # restart: "no"
