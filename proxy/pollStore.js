@@ -113,7 +113,7 @@ function recordVoteEvent(wahaObj) {
   const pollId = wahaObj.payload.poll.id;
   const voterId = wahaObj.payload.vote.fromMe
     ? wahaObj.me.id
-    : pollId.endsWith("@g.us")
+    : pollId.includes("@g.us")
       ? wahaObj.payload.vote.participant
       : wahaObj.payload.vote.from;
   const options = wahaObj.payload.vote.selectedOptions || [];
