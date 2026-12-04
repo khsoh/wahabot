@@ -87,15 +87,27 @@ const deletePollVotesStmt = db.prepare(`
   DELETE FROM poll_votes WHERE poll_id = ?
 `);
 
-function watchPoll(pollId, ttlHours = 72) {
+/**
+ * Get the unique Chat Poll ID from the poll message ID
+ */
+function getChatPollId(msgId) {
+  let parts = msgId.split("_");
+  if (parts.length >= 3) {
+    return `${parts[1]}_${parts[2]}`;
+  }
+  return id;
+}
+
+function watchPoll(pollMsgId, ttlHours = 72) {
+  const pollId = getChatPollId(pollMsgId);
   const now = Date.now();
   const expiresAt = now + Number(ttlHours) * 60 * 60 * 1000;
   watchStmt.run(pollId, expiresAt, now);
 
   return {
-    pollId,
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(expiresAt).toISOString(),
+    pollId: pollId,
+    createdAt: now,
+    expiresAt: expiresAt,
   };
 }
 
@@ -104,8 +116,8 @@ function getWatchedPolls() {
   return listWatchedStmt.all(now).map((row) => ({
     pollId: row.poll_id,
     voteCount: row.vote_count,
-    createdAt: new Date(row.created_at).toISOString(),
-    expiresAt: new Date(row.expires_at).toISOString(),
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
   }));
 }
 
@@ -129,7 +141,7 @@ function recordVoteEvent(wahaObj) {
     };
   }
 
-  const pollId = wahaObj.payload.poll.id;
+  const pollId = getChatPollId(wahaObj.payload.poll.id);
   const voterId = wahaObj.payload.vote.fromMe
     ? wahaObj.me.id
     : pollId.includes("@g.us")
@@ -173,12 +185,13 @@ function recordVoteEvent(wahaObj) {
   };
 }
 
-function getPollVotes(pollId) {
+function getPollVotes(pollMsgId) {
+  const pollId = getChatPollId(pollMsgId);
   return getVotesStmt.all(pollId).map((row) => ({
     voter: row.voter_id,
     selectedOptions: JSON.parse(row.selected_options),
-    updatedAt: new Date(row.updated_at).toISOString(),
-    timestamp: new Date(row.timestamp).toISOString(),
+    updatedAt: row.updated_at,
+    timestamp: row.timestamp,
   }));
 }
 
@@ -198,7 +211,8 @@ function cleanupExpiredPolls() {
 /**
  * Immediately delete a specific poll and all of its stored votes.
  */
-function deletePoll(pollId) {
+function deletePoll(pollMsgId) {
+  const pollId = getChatPollId(pollMsgId);
   const votesInfo = deletePollVotesStmt.run(pollId);
   const pollInfo = deletePollStmt.run(pollId);
 

@@ -529,11 +529,11 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
     // Fetch stored values for a specific poll
     const voteMatch = pathname.match(/^\/polls\/([^/]+)\/votes$/);
     if (voteMatch) {
-      const pollId = decodeURIComponent(voteMatch[1]);
-      const votes = pollStore.getPollVotes(pollId);
+      const pollMsgId = decodeURIComponent(voteMatch[1]);
+      const votes = pollStore.getPollVotes(pollMsgId);
       return sendJson(res, 200, {
         ...goodResult,
-        pollId,
+        pollMsgId: pollMsgId,
         count: votes.length,
         votes,
       });
@@ -595,42 +595,31 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
           return sendJson(res, 200, retObj);
         } else if (method === "POST" && pathname === "/polls/watch") {
           // Register a poll to watch
-          if (!jsonObj.pollId) {
+          if (!jsonObj.pollMsgId) {
             return sendJson(res, 400, {
               ...failResult,
-              error: "pollId field is missing from payload",
+              error: "pollMsgId field is missing from payload",
             });
           }
 
           const result = pollStore.watchPoll(
-            jsonObj.pollId,
+            jsonObj.pollMsgId,
             jsonObj.ttlHours || 72,
           );
           return sendJson(res, 200, { ...goodResult, ...result });
         } else if (method === "PUT" && pathname === "/polls/recordVote") {
-          // Convert the poll.id from LID if required so that it can be looked up correctly
-          let wObj = { ...jsonObj };
-          let msgId = wObj.payload.poll.id;
-          let parts = msgId.split("_");
-          for (let i = 0; i < parts.length; i++) {
-            if (parts[i].endsWith("@lid")) {
-              parts[i] = (await convertLID(parts[i]))?.pn ?? parts[i];
-            }
-          }
-          wObj.payload.poll.id = parts.join("_");
-
           // Update vote in database
-          const recordResult = pollStore.recordVoteEvent(wObj);
-          const pollId = wObj.payload?.poll?.id ?? "Missing pollID";
-          const voterId = wObj.payload.vote.fromMe
-            ? (wObj?.me?.id ?? "Missing me")
-            : pollId.includes("@g.us")
-              ? wObj.payload?.vote?.participant
-              : wObj.payload?.vote?.from;
+          const recordResult = pollStore.recordVoteEvent(jsonObj);
+          const pollMsgId = jsonObj.payload.poll.id;
+          const voterId = jsonObj.payload.vote.fromMe
+            ? jsonObj.me.id
+            : pollMsgId.includes("@g.us")
+              ? jsonObj.payload.vote.participant
+              : jsonObj.payload.vote.from;
           dtcon.log(
             recordResult.changes > 0
-              ? `[Vote Recorded] Poll: ${pollId} | Voter: ${voterId}`
-              : `[Vote Ignored] Poll: ${pollId} | Reason: ${recordResult.reason}`,
+              ? `[Vote Recorded] Poll: ${pollMsgId} | Voter: ${voterId}`
+              : `[Vote Ignored] Poll: ${pollMsgId} | Reason: ${recordResult.reason}`,
           );
           return sendJson(res, 200, { ...goodResult, ...recordResult });
         }
@@ -662,8 +651,8 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
     // Delete a specific poll and all its votes immediately
     const deleteMatch = pathname.match(/^\/polls\/([^/]+)$/);
     if (deleteMatch) {
-      const pollId = decodeURIComponent(deleteMatch[1]);
-      const result = pollStore.deletePoll(pollId);
+      const pollMsgId = decodeURIComponent(deleteMatch[1]);
+      const result = pollStore.deletePoll(pollMsgId);
       return sendJson(res, 200, result);
     }
 
@@ -791,15 +780,6 @@ const server = http.createServer((req, res) => {
         // Convert the poll.id from LID if required so that it can be looked up correctly
         promises.push(
           (async () => {
-            let msgId = wahaObj.payload.poll.id;
-            let parts = msgId.split("_");
-            for (let i = 0; i < parts.length; i++) {
-              if (parts[i].endsWith("@lid")) {
-                parts[i] = (await convertLID(parts[i]))?.pn ?? parts[i];
-              }
-            }
-            wahaObj.payload.poll.id = parts.join("_");
-
             // Only records if pollId is currently watched & not expired
             // Update vote in database
             const recordResult = pollStore.recordVoteEvent(wahaObj);
