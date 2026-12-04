@@ -7,17 +7,22 @@ services:
       - .:/app
     command: >
       sh -c "mkdir -p /app/data /app/polldb /app/liddb &&
-             chown -R 1000:1000 /app/data /app/polldb /app/liddb"
+      chown -R ${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env} /app/data /app/polldb /app/liddb"
 
   waha:
     image: devlikeapro/waha:latest
     container_name: waha
+    user: "${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env}"
     # Re-enable when ready
     restart: unless-stopped
     # restart: "no"
+    depends_on:
+      init-folders:
+        condition: service_completed_successfully
     ports:
       - "${WAHA_PUBLIC_PORT}:3000"
     environment:
+      - HOME=/tmp
       - WHATSAPP_DEFAULT_ENGINE=GOWS
       - WAHA_API_KEY=${WAHA_API_KEY}
       # Uncomment the following line if to disable DASHBOARD access
@@ -53,6 +58,9 @@ services:
   waha-proxy:
     build: ./proxy
     container_name: waha-proxy
+    user: "${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env}"
+    group_add:
+      - "${SIGNAL_GID:-${PGID}}"
     # Re-enable when ready
     restart: unless-stopped
     # restart: "no"
@@ -66,6 +74,8 @@ services:
     env_file:
       - .env
     environment:
+      - HOME=/tmp
+      - NPM_CONFIG_CACHE=/tmp/.npm
       - WAHA_CLIENT_DEVICE_NAME=${HOSTNAME}
     volumes:
       - /run/signal-cli:/run/signal-cli

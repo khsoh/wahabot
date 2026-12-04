@@ -23,6 +23,12 @@ npm install
 popd >/dev/null || exit
 
 CFGENV="$SCRIPTPATH/.env"
+
+# Initialize PUID and PGID and SIGNAL_GID
+grep -q '^PUID=' "$CFGENV" || echo "PUID=$(id -u)" >>"$CFGENV"
+grep -q '^PGID=' "$CFGENV" || echo "PGID=$(id -g)" >>"$CFGENV"
+grep -q '^SIGNAL_GID=' "$CFGENV" || echo "SIGNAL_GID=$(stat -c '%g' /run/signal-cli)" >>"$CFGENV"
+
 BOTNAME=$(grep -v '^#' "${CFGENV}" | grep '^NAME=' | cut -d '=' -f2- | sed 's/^"//;s/"$//')
 
 cat <<__end
