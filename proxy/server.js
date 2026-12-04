@@ -543,7 +543,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
       ...failResult,
       error: `GET ${pathname} resource not found`,
     });
-  } else if (method === "POST") {
+  } else if (method === "POST" || method === "PUT") {
     let body = "";
 
     req.on("data", function (chunk) {
@@ -570,7 +570,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
         }
 
         let jsonObj = JSON.parse(body);
-        if (pathname === "/signal/sendmessage") {
+        if (method === "POST" && pathname === "/signal/sendmessage") {
           dtcon.log(`Received sendSignalMessage: ${jsonObj.message}`);
           if ((jsonObj?.qrDataUri ?? null) && qrTimers.size > 0) {
             await fire_authqrTimers();
@@ -586,14 +586,14 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
             qrTimers.add(timerObj);
           }
           return sendJson(res, 200, responseData);
-        } else if (pathname === "/signal/removemessage") {
+        } else if (method === "POST" && pathname === "/signal/removemessage") {
           dtcon.log(`Received removeSignalMessage: ${jsonObj.timestamp}`);
           let retObj = await removeSignalMessage(
             signalConfig.GROUPID,
             jsonObj.timestamp,
           );
           return sendJson(res, 200, retObj);
-        } else if (pathname === "/polls/watch") {
+        } else if (method === "POST" && pathname === "/polls/watch") {
           // Register a poll to watch
           if (!jsonObj.pollId) {
             return sendJson(res, 400, {
@@ -607,11 +607,25 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
             jsonObj.ttlHours || 72,
           );
           return sendJson(res, 200, { ...goodResult, ...result });
+        } else if (method === "PUT" && pathname === "/polls/recordVote") {
+          // Update vote in database
+          const recordResult = pollStore.recordVoteEvent(jsonObj);
+          const pollId = jsonObj.payload?.poll?.id ?? "Missing pollID";
+          const voterId = jsonObj.payload.vote.fromMe
+            ? (jsonObj?.me?.id ?? "Missing me")
+            : pollId.includes("@g.us")
+              ? jsonObj.payload?.vote?.participant
+              : jsonObj.payload?.vote?.from;
+          dtcon.log(
+            recordResult.changes > 0
+              ? `[Vote Recorded] Poll: ${pollId} | Voter: ${voterId}`
+              : `[Vote Ignored] Poll: ${pollId} | Reason: ${recordResult.reason}`,
+          );
         }
 
         return sendJson(res, 404, {
           ...failResult,
-          error: `POST ${pathname} resource not found`,
+          error: `${method} ${pathname} resource not found`,
         });
       } catch (e) {
         let errmsg =
@@ -775,11 +789,18 @@ const server = http.createServer((req, res) => {
             wahaObj.payload.poll.id = parts.join("_");
 
             // Only records if pollId is currently watched & not expired
-            const saved = pollStore.recordVoteEvent(wahaObj);
+            // Update vote in database
+            const recordResult = pollStore.recordVoteEvent(wahaObj);
+            const pollId = wahaObj.payload.poll.id;
+            const voterId = wahaObj.payload.vote.fromMe
+              ? (wahaObj?.me?.id ?? "Missing me")
+              : pollId.includes("@g.us")
+                ? wahaObj.payload?.vote?.participant
+                : wahaObj.payload?.vote?.from;
             dtcon.log(
-              saved
-                ? `[Vote Recorded] Poll: ${wahaObj.payload?.poll?.id} | Voter: ${wahaObj.payload?.vote?.from}`
-                : `[Vote Ignored - Unwatched/Expired] Poll: ${wahaObj.payload?.poll?.id}`,
+              recordResult.changes > 0
+                ? `[Vote Recorded] Poll: ${pollId} | Voter: ${voterId}`
+                : `[Vote Ignored] Poll: ${pollId} | Reason: ${recordResult.reason}`,
             );
           })(),
         );

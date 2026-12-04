@@ -20,6 +20,7 @@ db.exec(`
     voter_id TEXT NOT NULL,
     selected_options TEXT NOT NULL,
     updated_at INTEGER NOT NULL,
+    timestamp INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (poll_id, voter_id),
     FOREIGN KEY (poll_id) REFERENCES watched_polls(poll_id) ON DELETE CASCADE
   );
@@ -50,11 +51,13 @@ const listWatchedStmt = db.prepare(`
 `);
 
 const upsertVoteStmt = db.prepare(`
-  INSERT INTO poll_votes (poll_id, voter_id, selected_options, updated_at)
-  VALUES (?, ?, ?, ?)
+  INSERT INTO poll_votes (poll_id, voter_id, selected_options, updated_at, timestamp)
+  VALUES (?, ?, ?, ?, ?)
   ON CONFLICT(poll_id, voter_id) DO UPDATE SET
     selected_options = excluded.selected_options,
-    updated_at = excluded.updated_at
+    updated_at = excluded.updated_at,
+    timestamp = excluded.timestamp
+  WHERE excluded.timestamp > poll_votes.timestamp
 `);
 
 const deleteVoteStmt = db.prepare(`
@@ -62,7 +65,7 @@ const deleteVoteStmt = db.prepare(`
 `);
 
 const getVotesStmt = db.prepare(`
-  SELECT voter_id, selected_options, updated_at
+  SELECT voter_id, selected_options, updated_at, timestamp
   FROM poll_votes
   WHERE poll_id = ?
 `);
@@ -107,8 +110,24 @@ function getWatchedPolls() {
 }
 
 function recordVoteEvent(wahaObj) {
-  if (!wahaObj.payload || !wahaObj.payload.poll || !wahaObj.payload.vote)
-    return false;
+  let result = {
+    changes: 0,
+    lastInsertRowid: 0,
+  };
+  let reason = "";
+  if (!wahaObj.payload) {
+    reason = `Vote record missing payload property: ${JSON.stringify(wahaObj)}`;
+  } else if (!wahaObj.payload.poll) {
+    reason = `Vote record missing payload.poll property: ${JSON.stringify(wahaObj)}`;
+  } else if (!wahaObj.payload.vote) {
+    reason = `Vote record missing payload.vote property: ${JSON.stringify(wahaObj)}`;
+  }
+  if (reason) {
+    return {
+      ...result,
+      reason: reason,
+    };
+  }
 
   const pollId = wahaObj.payload.poll.id;
   const voterId = wahaObj.payload.vote.fromMe
@@ -117,16 +136,41 @@ function recordVoteEvent(wahaObj) {
       ? wahaObj.payload.vote.participant
       : wahaObj.payload.vote.from;
   const options = wahaObj.payload.vote.selectedOptions || [];
+  const timestamp = wahaObj.payload.vote.timestamp;
   const now = Date.now();
 
-  if (!activeStmt.get(pollId, now)) return false;
+  if (!activeStmt.get(pollId, now)) {
+    return {
+      ...result,
+      reason: `Poll ${pollId} is not being watched`,
+    };
+  }
 
   if (options.length === 0) {
-    deleteVoteStmt.run(pollId, voterId);
+    result = deleteVoteStmt.run(pollId, voterId);
+    if (result.changes === 0) {
+      reason = `Vote from voter ${voterId} for poll ${pollId} not deleted because no vote was recorded in database`;
+    } else {
+      reason = `Successfully deleted vote from voter ${voterId} for poll ${pollId}`;
+    }
   } else {
-    upsertVoteStmt.run(pollId, voterId, JSON.stringify(options), now);
+    result = upsertVoteStmt.run(
+      pollId,
+      voterId,
+      JSON.stringify(options),
+      now,
+      timestamp,
+    );
+    if (result.changes === 0) {
+      reason = `Vote from voter ${voterId} for poll ${pollId} not recorded because vote was older than the one on record`;
+    } else {
+      reason = `Successfully recorded vote from voter ${voterId} for poll ${pollId}`;
+    }
   }
-  return true;
+  return {
+    ...result,
+    reason: reason,
+  };
 }
 
 function getPollVotes(pollId) {
@@ -134,6 +178,7 @@ function getPollVotes(pollId) {
     voter: row.voter_id,
     selectedOptions: JSON.parse(row.selected_options),
     updatedAt: new Date(row.updated_at).toISOString(),
+    timestamp: new Date(row.timestamp).toISOString(),
   }));
 }
 
