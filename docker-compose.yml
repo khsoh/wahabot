@@ -6,8 +6,8 @@ services:
     volumes:
       - .:/app
     command: >
-      sh -c "mkdir -p /app/data /app/polldb /app/liddb &&
-      chown -R ${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env} /app/data /app/polldb /app/liddb"
+      sh -c "mkdir -p /app/data /app/polldb /app/liddb /app/sessions &&
+      chown -R ${PUID:?PUID is not set in .env}:${PGID:?PGID is not set in .env} /app/data /app/polldb /app/liddb /app/sessions"
 
   waha:
     image: devlikeapro/waha:latest
