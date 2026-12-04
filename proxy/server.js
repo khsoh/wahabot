@@ -608,14 +608,25 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
           );
           return sendJson(res, 200, { ...goodResult, ...result });
         } else if (method === "PUT" && pathname === "/polls/recordVote") {
+          // Convert the poll.id from LID if required so that it can be looked up correctly
+          let wObj = { ...jsonObj };
+          let msgId = wObj.payload.poll.id;
+          let parts = msgId.split("_");
+          for (let i = 0; i < parts.length; i++) {
+            if (parts[i].endsWith("@lid")) {
+              parts[i] = (await convertLID(parts[i]))?.pn ?? parts[i];
+            }
+          }
+          wObj.payload.poll.id = parts.join("_");
+
           // Update vote in database
-          const recordResult = pollStore.recordVoteEvent(jsonObj);
-          const pollId = jsonObj.payload?.poll?.id ?? "Missing pollID";
-          const voterId = jsonObj.payload.vote.fromMe
-            ? (jsonObj?.me?.id ?? "Missing me")
+          const recordResult = pollStore.recordVoteEvent(wObj);
+          const pollId = wObj.payload?.poll?.id ?? "Missing pollID";
+          const voterId = wObj.payload.vote.fromMe
+            ? (wObj?.me?.id ?? "Missing me")
             : pollId.includes("@g.us")
-              ? jsonObj.payload?.vote?.participant
-              : jsonObj.payload?.vote?.from;
+              ? wObj.payload?.vote?.participant
+              : wObj.payload?.vote?.from;
           dtcon.log(
             recordResult.changes > 0
               ? `[Vote Recorded] Poll: ${pollId} | Voter: ${voterId}`
