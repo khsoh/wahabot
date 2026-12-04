@@ -621,6 +621,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
               ? `[Vote Recorded] Poll: ${pollId} | Voter: ${voterId}`
               : `[Vote Ignored] Poll: ${pollId} | Reason: ${recordResult.reason}`,
           );
+          return sendJson(res, 200, { ...goodResult, ...recordResult });
         }
 
         return sendJson(res, 404, {
