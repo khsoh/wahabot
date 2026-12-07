@@ -948,8 +948,18 @@ async function registerWahaWebhook() {
       config: webhookConfig,
     });
   }
+  // For security - will blank out the waha hmac secret
+  let resultObj = JSON.parse(result.body);
+  if (resultObj?.config?.webhooks) {
+    resultObj.config.webhooks.forEach((o) => {
+      if (o?.hmac?.key) {
+        o.hmac.key = "*".repeat(o.hmac.key.length);
+      }
+    });
+  }
+
   dtcon.log(
-    `Webhook registration response (HTTP ${result.status}): ${result.body}`,
+    `Webhook registration response (HTTP ${result.status}):\n${JSON.stringify(resultObj, null, 2)}`,
   );
 }
 
