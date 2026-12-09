@@ -408,41 +408,6 @@ async function announceStartup() {
   };
 
   try {
-    /*
-
-async function init() {
-  try {
-    const replyJson = await postToGASWithRetry(botConfig.GASURL, startupEnvelope, {
-      maxRetries: 4,
-      baseDelayMs: 2000,
-    });
-
-    console.log("GAS accepted config:", replyJson);
-  } catch (err) {
-    console.error("Startup handshake failed permanently:", err.message);
-    process.exit(1);
-  }
-}
-
-init();
-
-      */
-
-    // const res = await fetch(botConfig.GASURL, {
-    //   method: "POST",
-    //   headers: { "Content-Type": "application/json" },
-    //   body: JSON.stringify(startupEnvelope),
-    //   signal: AbortSignal.timeout(10000), // Abort if GAS takes longer than 10 seconds
-    // });
-    // const replyText = await res.text();
-    //
-    // if (!res.ok) {
-    //   throw new Error(`GAS returned HTTP ${res.status}: ${replyText}`);
-    // }
-    //
-    // // Verify GAS accepted the HMAC signature and saved the config
-    // const replyJson = JSON.parse(replyText);
-
     const replyJson = await postToGASWithRetry(
       botConfig.GASURL,
       startupEnvelope,
@@ -451,6 +416,8 @@ init();
         baseDelayMs: 2000,
       },
     );
+
+    const replyText = JSON.stringify(replyJson, null, 2);
     if (replyJson.status !== "ok") {
       throw new Error(`GAS rejected startup payload: ${replyText}`);
     }
