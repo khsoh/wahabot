@@ -11,6 +11,7 @@ const { stdout, stderr } = require("process");
 
 const pollStore = require("./pollStore");
 const lidCache = require("./lidCache");
+const { postToGASWithRetry, FatalGasError } = require("./gasClient"); // Adjust path to where you saved the file
 
 let botConfig = null;
 let signalConfig = null;
@@ -407,21 +408,49 @@ async function announceStartup() {
   };
 
   try {
-    const res = await fetch(botConfig.GASURL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(startupEnvelope),
-      signal: AbortSignal.timeout(10000), // Abort if GAS takes longer than 10 seconds
+    /*
+
+async function init() {
+  try {
+    const replyJson = await postToGASWithRetry(botConfig.GASURL, startupEnvelope, {
+      maxRetries: 4,
+      baseDelayMs: 2000,
     });
 
-    const replyText = await res.text();
+    console.log("GAS accepted config:", replyJson);
+  } catch (err) {
+    console.error("Startup handshake failed permanently:", err.message);
+    process.exit(1);
+  }
+}
 
-    if (!res.ok) {
-      throw new Error(`GAS returned HTTP ${res.status}: ${replyText}`);
-    }
+init();
 
-    // Verify GAS accepted the HMAC signature and saved the config
-    const replyJson = JSON.parse(replyText);
+      */
+
+    // const res = await fetch(botConfig.GASURL, {
+    //   method: "POST",
+    //   headers: { "Content-Type": "application/json" },
+    //   body: JSON.stringify(startupEnvelope),
+    //   signal: AbortSignal.timeout(10000), // Abort if GAS takes longer than 10 seconds
+    // });
+    // const replyText = await res.text();
+    //
+    // if (!res.ok) {
+    //   throw new Error(`GAS returned HTTP ${res.status}: ${replyText}`);
+    // }
+    //
+    // // Verify GAS accepted the HMAC signature and saved the config
+    // const replyJson = JSON.parse(replyText);
+
+    const replyJson = await postToGASWithRetry(
+      botConfig.GASURL,
+      startupEnvelope,
+      {
+        maxRetries: 4,
+        baseDelayMs: 2000,
+      },
+    );
     if (replyJson.status !== "ok") {
       throw new Error(`GAS rejected startup payload: ${replyText}`);
     }
@@ -438,10 +467,19 @@ async function announceStartup() {
       1000 * 10,
     );
   } catch (err) {
+    if (err instanceof FatalGasError) {
+      dtcon.error(
+        "[SHUTDOWN] Fatal GAS error or IP block detected. Exiting cleanly (code 0) so Docker does not restart:",
+        err.message,
+      );
+      executeCleanup(0); // Docker 'on-failure' will NOT restart this container
+    }
+
     dtcon.error(
-      `FATAL: Could not communicate with GAS (${err.message}). Aborting startup.`,
+      "[CRASH] Transient network error after retries. Exiting with code 1:",
+      err.message,
     );
-    process.exit(1);
+    executeCleanup(1); // Docker 'on-failure:5' will back off and retry up to 5 times
   }
 }
 

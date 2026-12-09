@@ -62,8 +62,11 @@ services:
     group_add:
       - "${SIGNAL_GID:?SIGNAL_GID is not set in .env}"
     # Re-enable when ready
-    restart: unless-stopped
+    #restart: unless-stopped
+    # Restarts ONLY on non-zero exit codes (e.g., process.exit(1)), max 5 times
+    restart: on-failure:5
     # restart: "no"
+
     depends_on:
       waha:
         condition: service_healthy
