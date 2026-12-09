@@ -7,8 +7,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const util = require("node:util");
 const parseEnv = util.parseEnv;
-const { stdout, stderr } = require("process");
 
+const dtcon = require("./TConsole");
 const pollStore = require("./pollStore");
 const lidCache = require("./lidCache");
 const { postToGASWithRetry, FatalGasError } = require("./gasClient"); // Adjust path to where you saved the file
@@ -182,29 +182,6 @@ function gentsdate(epochTime, override_opts = {}) {
   }, {});
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}.${p.fractionalSecond} ${p.timeZoneName}`;
 }
-
-class TConsole extends console.Console {
-  constructor(...args) {
-    super(...args);
-    this.tslog_tz = "Asia/Singapore";
-  }
-  set_tz(tz) {
-    this.tslog_tz = tz;
-  }
-  tsdate() {
-    return gentsdate(Date.now(), { timeZoneName: "short" });
-  }
-  log(data, ...args) {
-    super.log(`${this.tsdate()} --- `, util.format(data, ...args));
-  }
-  warn(data, ...args) {
-    super.warn(`${this.tsdate()} :::WARN::: `, util.format(data, ...args));
-  }
-  error(data, ...args) {
-    super.error(`${this.tsdate()} ###ERROR### `, util.format(data, ...args));
-  }
-}
-const dtcon = new TConsole({ stdout, stderr });
 
 // ========= Clean up code ==========
 const cleanupTasks = [];

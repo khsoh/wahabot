@@ -1,5 +1,6 @@
 const dns = require("node:dns");
 const { setTimeout: sleep } = require("node:timers/promises");
+const dtcon = require("./TConsole");
 
 // Prefer IPv4 to avoid stricter Google IPv6 datacenter blocks
 dns.setDefaultResultOrder("ipv4first");
@@ -94,13 +95,13 @@ async function postToGASWithRetry(url, payload, options = {}) {
     } catch (err) {
       // Stop immediately if we hit an HTML block, script crash, or 4xx error
       if (err instanceof FatalGasError) {
-        console.error(`[GAS Fatal] ${err.message}`);
+        dtcon.error(`[GAS Fatal] ${err.message}`);
         throw err;
       }
 
       // Stop if we've exhausted all retries
       if (attempt === maxRetries) {
-        console.error(`[GAS Failed] Exhausted all ${maxRetries} retries.`);
+        dtcon.error(`[GAS Failed] Exhausted all ${maxRetries} retries.`);
         throw err;
       }
 
@@ -109,7 +110,7 @@ async function postToGASWithRetry(url, payload, options = {}) {
       const jitter = Math.floor(Math.random() * 1000);
       const waitTime = exponentialDelay + jitter;
 
-      console.warn(
+      dtcon.warn(
         `[GAS Retry] Attempt ${attempt + 1} failed (${err.message}). Retrying in ${waitTime}ms...`,
       );
       await sleep(waitTime);
