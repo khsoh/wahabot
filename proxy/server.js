@@ -635,7 +635,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
     if (deleteMatch) {
       const pollMsgId = decodeURIComponent(deleteMatch[1]);
       const result = pollStore.deletePoll(pollMsgId);
-      return sendJson(res, 200, result);
+      return sendJson(res, 200, { ...goodResult, ...result });
     }
 
     return sendJson(res, 404, {
@@ -983,7 +983,33 @@ async function removeSignalMessage(groupId, timestamp) {
     // 3. Resolve response on 'end'
     signalClient.on("end", () => {
       try {
-        const responseData = JSON.parse(Buffer.concat(chunks).toString());
+        const rawData = Buffer.concat(chunks).toString();
+        dtcon.log(`Daemon raw response: ${rawData}`);
+
+        // Split by newline
+        const lines = rawData.split("\n");
+
+        let responseData = null;
+
+        for (const line of lines) {
+          if (!line.trim()) {
+            continue; // skip empty lines
+          }
+
+          try {
+            const parsedObj = JSON.parse(line);
+
+            if (parsedObj.id !== undefined) {
+              responseData = parsedObj;
+              break; // Found the correct response
+            }
+          } catch (e) {
+            dtcon.error(`Failed to parse line: ${line}\nERROR: ${e.message}`);
+          }
+        }
+        if (!responseData) {
+          throw new Error("Failed to get proper signal-cli daemon response");
+        }
         dtcon.log("Daemon Response:", JSON.stringify(responseData, null, 2));
         resolve(responseData);
       } catch (parseErr) {
