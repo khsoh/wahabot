@@ -412,17 +412,15 @@ async function announceStartup() {
     );
   } catch (err) {
     if (err instanceof FatalGasError) {
-      dtcon.error(
-        "[SHUTDOWN] Fatal GAS error or IP block detected. Exiting cleanly (code 0) so Docker does not restart:",
-        err.message,
-      );
+      const errmsg = `[SHUTDOWN] Fatal GAS error or IP block detected. Exiting cleanly (code 0) so Docker does not restart:${err.message}`;
+      dtcon.error(errmsg);
+      await sendSignalMessage(signalConfig.GROUPID, errmsg);
       executeCleanup(0); // Docker 'on-failure' will NOT restart this container
     }
 
-    dtcon.error(
-      "[CRASH] Transient network error after retries. Exiting with code 1:",
-      err.message,
-    );
+    const errmsg = `[CRASH] Transient network error after retries. Exiting with code 1:${err.message}`;
+    dtcon.error(errmsg);
+    await sendSignalMessage(signalConfig.GROUPID, errmsg);
     executeCleanup(1); // Docker 'on-failure:5' will back off and retry up to 5 times
   }
 }
