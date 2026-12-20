@@ -158,31 +158,6 @@ function sleep(millis) {
   return new Promise((resolve) => setTimeout(resolve, millis));
 }
 
-function gentsdate(epochTime, override_opts = {}) {
-  const options = {
-    ...{
-      day: "2-digit",
-      year: "numeric",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-      fractionalSecondDigits: 3,
-      timeZoneName: "long",
-      timeZone: "Asia/Singapore",
-    },
-    ...override_opts,
-  };
-  const dtf = new Intl.DateTimeFormat("en-us", options);
-  const pt = dtf.formatToParts(epochTime);
-  const p = pt.reduce((acc, part) => {
-    acc[part.type] = part.value;
-    return acc;
-  }, {});
-  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}.${p.fractionalSecond} ${p.timeZoneName}`;
-}
-
 // ========= Clean up code ==========
 const cleanupTasks = [];
 function onExit(cleanupFn) {
