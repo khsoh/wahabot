@@ -1,4 +1,5 @@
 const { stdout, stderr } = require("process");
+const util = require("node:util");
 
 class TConsole extends console.Console {
   constructor(...args) {
