@@ -570,7 +570,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
               error: "pollMsgId field is missing from payload",
             });
           }
-          const result = pollStore.deletePoll(pollMsgId);
+          const result = pollStore.deletePoll(jsonObj.pollMsgId);
           return sendJson(res, 200, { ...goodResult, ...result });
         } else if (pathname === "/polls/recordVote") {
           // Update vote in database
