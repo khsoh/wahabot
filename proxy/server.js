@@ -498,7 +498,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
       ...failResult,
       error: `GET ${pathname} resource not found`,
     });
-  } else if (method === "POST" || method === "PUT") {
+  } else if (method === "POST") {
     let body = "";
 
     req.on("data", function (chunk) {
@@ -525,7 +525,7 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
         }
 
         let jsonObj = JSON.parse(body);
-        if (method === "POST" && pathname === "/signal/sendmessage") {
+        if (pathname === "/signal/sendmessage") {
           dtcon.log(`Received sendSignalMessage: ${jsonObj.message}`);
           if ((jsonObj?.qrDataUri ?? null) && qrTimers.size > 0) {
             await fire_authqrTimers();
@@ -541,14 +541,14 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
             qrTimers.add(timerObj);
           }
           return sendJson(res, 200, responseData);
-        } else if (method === "POST" && pathname === "/signal/removemessage") {
+        } else if (pathname === "/signal/removemessage") {
           dtcon.log(`Received removeSignalMessage: ${jsonObj.timestamp}`);
           let retObj = await removeSignalMessage(
             signalConfig.GROUPID,
             jsonObj.timestamp,
           );
           return sendJson(res, 200, retObj);
-        } else if (method === "POST" && pathname === "/polls/watch") {
+        } else if (pathname === "/polls/watch") {
           // Register a poll to watch
           if (!jsonObj.pollMsgId) {
             return sendJson(res, 400, {
@@ -562,7 +562,17 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
             jsonObj.ttlHours || 72,
           );
           return sendJson(res, 200, { ...goodResult, ...result });
-        } else if (method === "PUT" && pathname === "/polls/recordVote") {
+        } else if (pathname === "/polls/unwatch") {
+          // Register a poll to watch
+          if (!jsonObj.pollMsgId) {
+            return sendJson(res, 400, {
+              ...failResult,
+              error: "pollMsgId field is missing from payload",
+            });
+          }
+          const result = pollStore.deletePoll(pollMsgId);
+          return sendJson(res, 200, { ...goodResult, ...result });
+        } else if (pathname === "/polls/recordVote") {
           // Update vote in database
           const recordResult = pollStore.recordVoteEvent(jsonObj);
           const pollMsgId = jsonObj.payload.poll.id;
@@ -601,19 +611,6 @@ const gasServer = https.createServer(serverOptions, async (req, res) => {
           sendJson(res, res.statusCode, goodResult);
         }
       }
-    });
-  } else if (method === "DELETE") {
-    // Delete a specific poll and all its votes immediately
-    const deleteMatch = pathname.match(/^\/polls\/([^/]+)$/);
-    if (deleteMatch) {
-      const pollMsgId = decodeURIComponent(deleteMatch[1]);
-      const result = pollStore.deletePoll(pollMsgId);
-      return sendJson(res, 200, { ...goodResult, ...result });
-    }
-
-    return sendJson(res, 404, {
-      ...failResult,
-      error: `DELETE ${pathname} resource not found`,
     });
   } else {
     let errmsg = `HTTP Server warning: Unhandled method ${method}`;
