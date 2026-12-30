@@ -768,13 +768,18 @@ const server = http.createServer((req, res) => {
         JSON.stringify({ forwarded: true, gasStatus: gasResponse.status }),
       );
 
-      const gasJson = await gasResponse.json();
+      const gasText = await gasResponse.text();
+      const gasJson = rawText.trim() ? JSON.parse(rawText) : null;
 
       dtcon.log(
         `GAS response to ${wahaObj?.event ?? "NULL"}: ${gasResponse.status} ${JSON.stringify(gasJson, null, 2)}`,
       );
-
-      if (gasJson.status === "ok" && session?.status === "SCAN_QR_CODE") {
+      if (gasJson === null) {
+        dtcon.error("Unexpected null response from GAS in gasResponse");
+      } else if (
+        gasJson?.status === "ok" &&
+        session?.status === "SCAN_QR_CODE"
+      ) {
         // Await out all the pending promises first
         await Promise.allSettled(promises);
         promises.length = 0;
