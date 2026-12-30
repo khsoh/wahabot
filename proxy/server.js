@@ -769,7 +769,7 @@ const server = http.createServer((req, res) => {
       );
 
       const gasText = await gasResponse.text();
-      const gasJson = rawText.trim() ? JSON.parse(rawText) : null;
+      const gasJson = gasText.trim() ? JSON.parse(gasText) : null;
 
       dtcon.log(
         `GAS response to ${wahaObj?.event ?? "NULL"}: ${gasResponse.status} ${JSON.stringify(gasJson, null, 2)}`,
