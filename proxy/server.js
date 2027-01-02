@@ -205,6 +205,7 @@ function loadConfig() {
 
   const mustChangeKeys = [
     "GASURL",
+    "GAS_APIKEY",
     "WAHA_API_KEY",
     "WAHA_PASSWORD",
     "WAHA_HMAC_SECRET",
@@ -231,7 +232,7 @@ function loadConfig() {
     // Check 2. Check sensitive variables have been changed from demo version
     if (mustChangeKeys.includes(key) && currentValue === demoValue) {
       dtcon.error(
-        `Security risk: ${key} is still using the default demo value from .env.demo`,
+        `Security risk: ${key} is still using the default demo value from .env.example`,
       );
       botconfig_ok = false;
       continue;
@@ -353,6 +354,7 @@ async function announceStartup() {
     type: "proxy_event",
     headers: {
       hostname: botConfig.HOSTNAME,
+      gasapikey: botConfig.GAS_APIKEY,
       hmac: signature,
       algorithm: "sha512",
     },
@@ -648,6 +650,7 @@ const server = http.createServer((req, res) => {
         type: "waha_event",
         headers: {
           hostname: botConfig.HOSTNAME,
+          gasapikey: botConfig.GAS_APIKEY,
           hmac: incomingHmac,
           algorithm: hmacAlgorithm,
         },
